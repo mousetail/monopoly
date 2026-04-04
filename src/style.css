@@ -1,0 +1,77 @@
+.app {
+  display: flex;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(10, 5rem);
+  grid-auto-rows: 5rem;
+  font-family: sans-serif;
+}
+
+.tile {
+  background-color: lightgray;
+  display: flex;
+  text-align: center;
+}
+
+.road-indicator {
+  background-color: red;
+  flex-grow: 0.25;
+}
+
+.big-question-mark {
+  font-size: 4rem;
+  flex-grow: 1;
+}
+
+.token {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 1rem;
+  position: absolute;
+  transition: left 0.2s ease, top 0.2s ease;
+}
+
+.title-card {
+  width: 100%;
+  height: 4rem;
+  font-size: 1.5rem;
+}
+
+.money-indicators {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.player-elem {
+  flex-grow: 1;
+  padding: 1rem;
+}
+
+.properties {
+  display: flex;
+  flex-direction: row;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.property {
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid black;
+}
+
+.transaction-log {
+  grid-row: 2/10;
+  grid-column: 2/9;
+  padding: 2rem;
+  overflow: scroll;
+}
+
+.transaction {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
