@@ -49,10 +49,12 @@ export const colors = [
   "orange",
   "#ff6666",
   "yellow",
-  "green",
+  "lightgreen",
   "lightblue",
   "white",
 ];
+
+export const playerColors = ["purple", "blue", "red", "brown"];
 
 export function getPrice(road: number): number {
   if (road == 0) {
@@ -79,7 +81,11 @@ export function getPrice(road: number): number {
 
 let transactionLog: HTMLDivElement;
 
+let tilesMap: Map<number, HTMLDivElement> = new Map();
+
 export function setupBoard(container: HTMLDivElement) {
+  playerElems = [];
+
   const grid = document.createElement("div");
   grid.classList.add("grid");
 
@@ -110,14 +116,22 @@ export function setupBoard(container: HTMLDivElement) {
 
       const text = document.createTextNode(`€${getPrice(road)}`);
       roadIndicator.appendChild(text);
+
+      const houses = document.createElement("div");
+      houses.classList.add("houses");
+
+      tile.appendChild(houses);
     } else {
       const bigQuestionMark = document.createElement("div");
       tile.style.backgroundColor = "white";
       tile.appendChild(bigQuestionMark);
 
-      bigQuestionMark.textContent = "?";
+      bigQuestionMark.textContent =
+        tile_index == 2 ? "Tax" : tile_index == 0 ? "Go" : "?";
       bigQuestionMark.classList.add("big-question-mark");
     }
+
+    tilesMap.set(tile_index, tile);
 
     grid.appendChild(tile);
   }
@@ -132,6 +146,20 @@ export function setupBoard(container: HTMLDivElement) {
   container.appendChild(moneyIndicator);
 }
 
+export function addHouse(tile: number, player: number) {
+  const housesDiv = tilesMap.get(tile)!.getElementsByClassName("houses")[0];
+
+  const house = document.createElement("div");
+  house.classList.add("house");
+
+  housesDiv.appendChild(house);
+}
+
+export function clearAllHouses(tile: number) {
+  const housesDiv = tilesMap.get(tile)!.getElementsByClassName("houses")[0];
+  housesDiv.replaceChildren();
+}
+
 let playerElems: HTMLDivElement[] = [];
 function createMoneyIndicator(): HTMLDivElement {
   const root = document.createElement("div");
@@ -141,7 +169,7 @@ function createMoneyIndicator(): HTMLDivElement {
     playerElem.classList.add("player-elem");
     const titleCard = document.createElement("div");
     titleCard.classList.add("title-card");
-    titleCard.style.backgroundColor = colors[i];
+    titleCard.style.backgroundColor = playerColors[i];
 
     playerElem.appendChild(titleCard);
 
@@ -159,7 +187,7 @@ let playerTokens: HTMLDivElement[] = [];
 export function updatePlayers(players: Player[]) {
   while (playerTokens.length < players.length) {
     const token = document.createElement("div");
-    token.style.backgroundColor = colors[playerTokens.length];
+    token.style.backgroundColor = playerColors[playerTokens.length];
     token.classList.add("token");
     playerTokens.push(token);
     document.body.appendChild(token);
@@ -182,11 +210,15 @@ export function updatePlayers(players: Player[]) {
 
     properties.replaceChildren(
       ...Array.from(players[i].owned_properties).map(
-        (i: number): HTMLDivElement => {
+        (property: number): HTMLDivElement => {
           const div = document.createElement("div");
           div.classList.add("property");
-          div.textContent = `${i}`;
-          div.style.backgroundColor = colors[roads.get(i)!];
+          div.textContent = `${property}`;
+          div.style.backgroundColor = colors[roads.get(property)!];
+
+          if (players[i].mortgaged_properties.has(property)) {
+            div.style.transform = "rotate(135deg)";
+          }
 
           return div;
         }

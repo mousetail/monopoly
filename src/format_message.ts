@@ -1,4 +1,4 @@
-import { colors, roads } from "./board";
+import { colors, playerColors, roads } from "./board";
 
 export type TransactionParticipant = {
   type: "player" | "tile" | "bank";
@@ -44,7 +44,7 @@ function getLogo(participant: TransactionParticipant): HTMLDivElement {
     div.style.width = "2rem";
     div.style.height = "2rem";
     div.style.borderRadius = "1rem";
-    div.style.backgroundColor = colors[participant.id];
+    div.style.backgroundColor = playerColors[participant.id];
     return div;
   } else if (participant.type == "tile") {
     const div = document.createElement("div");

@@ -1,19 +1,31 @@
-import { addTransaction, getPrice, roads, updatePlayers } from "./board";
+import {
+  addHouse,
+  addTransaction,
+  clearAllHouses,
+  getPrice,
+  roads,
+  updatePlayers,
+} from "./board";
 import { formatTransactionLogEntry } from "./format_message";
+import { deserialize, serialize } from "./serialize";
 
 export type Player = {
   money: number;
   tile: number;
   owned_properties: Set<number>;
   bankrupt: boolean;
+  mortgaged_properties: Set<number>;
+  houses: Map<number, number>;
 };
 
 function getDefaultPlayers(): Player[] {
-  return [0, 1, 2, 3].map((i) => ({
-    money: 350,
+  return [0, 1, 2, 3].map((_) => ({
+    money: 1600,
     tile: 0,
     owned_properties: new Set(),
     bankrupt: false,
+    mortgaged_properties: new Set(),
+    houses: new Map(),
   }));
 }
 
@@ -30,62 +42,139 @@ function getTilesForRoad(road: number): number[] {
     .filter((tile) => roads.get(tile) == road);
 }
 
-async function turn(players: Player[], turn_order: number) {
+async function onLandOnSpace(players: Player[], turn_order: number) {
   const player = players[turn_order];
-  if (player.bankrupt) {
-    return;
-  }
-  const roll = Math.floor(Math.random() + Math.random() * 8 + 2);
-
-  for (let i = 0; i < roll; i++) {
-    player.tile += 1;
-    if (player.tile > 9 * 4) {
-      player.tile -= 9 * 4;
-      player.money += 200;
-
-      addTransaction(
-        formatTransactionLogEntry`${{
-          type: "player",
-          id: turn_order,
-        }} passed "Go" and earned €200`
-      );
-    }
-    updatePlayers(players);
-    await sleep(250);
-  }
 
   let road: number | undefined = roads.get(players[turn_order].tile);
   let owner = players.findIndex((i) =>
     i.owned_properties.has(players[turn_order].tile)
   );
   if (road === undefined) {
-    if (Math.random() < 0.25) {
-      const price = Math.min(player.money, 50);
+    if (player.tile == 0) {
+      return;
+    }
+    if (Math.random() < 0.45 || player.tile == 2) {
+      const price = Math.min(
+        player.money,
+        Math.random() < 0.25 || player.tile == 2 ? 100 : 50
+      );
       player.money -= price;
       addTransaction(
         formatTransactionLogEntry`${{
           type: "player",
           id: turn_order,
-        }} lost €${price} from a chance space`
+        }} lost €${price} from a ${player.tile == 2 ? "tax" : "chance"} space`
       );
-    } else if (Math.random() < 0.25) {
+    } else if (Math.random() < 0.45) {
+      const targetTile = Math.floor(Math.random() ** 4 * 4) * 9;
+
+      if (targetTile == player.tile) {
+        return;
+      }
+
       addTransaction(
         formatTransactionLogEntry`${{
           type: "player",
           id: turn_order,
-        }} landed on a chance spot and was teleported to the start`
+        }} landed on a chance spot and was teleported to ${
+          targetTile == 0 ? "the start" : targetTile
+        }`
       );
-      player.tile = 0;
+      player.tile = targetTile;
     }
   }
-  if (owner >= 0 && road !== undefined) {
+  if (owner == turn_order && road != undefined) {
+    console.log("Landed on own tile");
+    const owns_all = getTilesForRoad(road).every(
+      (i) =>
+        players[owner].owned_properties.has(i) &&
+        !players[owner].mortgaged_properties.has(i)
+    );
+    console.log("owns_all", owns_all);
+    if (owns_all && player.mortgaged_properties.size == 0) {
+      const price = getPrice(road!);
+
+      if (price <= player.money) {
+        player.houses.set(
+          player.tile,
+          (player.houses.get(player.tile) ?? 0) + 1
+        );
+        player.money -= price;
+
+        addTransaction(
+          formatTransactionLogEntry`${{
+            type: "player",
+            id: turn_order,
+          }} paid €${price} to build a house on ${{
+            type: "tile",
+            id: player.tile,
+          }}`
+        );
+
+        addHouse(player.tile, turn_order);
+        await sleep(500);
+      }
+    }
+  } else if (owner >= 0 && road !== undefined) {
+    if (players[owner].mortgaged_properties.has(player.tile)) {
+      return;
+    }
     let price = getPrice(road) * 0.2;
 
-    const owns_all = getTilesForRoad(road).every((i) =>
-      players[owner].owned_properties.has(i)
+    const owns_all = getTilesForRoad(road).every(
+      (i) =>
+        players[owner].owned_properties.has(i) &&
+        !players[owner].mortgaged_properties.has(i)
     );
     if (owns_all) {
-      price *= 2;
+      price *= 2 + (players[owner].houses.get(player.tile) ?? 0);
+    }
+
+    while (player.money < price) {
+      const property_to_mortgage = getBestPropertyToMortgage(player);
+      if (property_to_mortgage !== undefined) {
+        const mortgage_price = getPrice(roads.get(property_to_mortgage)!);
+
+        addTransaction(
+          formatTransactionLogEntry`${{
+            type: "player",
+            id: turn_order,
+          }} can not afford to pay ${{
+            type: "player",
+            id: owner,
+          }} ${price}
+          and takes a mortgage on ${{
+            type: "tile",
+            id: property_to_mortgage,
+          }} and earns €${mortgage_price}`
+        );
+
+        player.mortgaged_properties.add(property_to_mortgage);
+        player.money += mortgage_price;
+      } else {
+        player.bankrupt = true;
+        players[owner].money += player.money;
+        player.money = 0;
+
+        player.owned_properties.forEach(clearAllHouses);
+        player.mortgaged_properties.clear();
+        player.owned_properties.clear();
+
+        addTransaction(
+          formatTransactionLogEntry`${{
+            type: "player",
+            id: turn_order,
+          }} can not afford to pay €${price} ${{
+            type: "player",
+            id: owner,
+          }} for landing on ${{
+            type: "tile",
+            id: player.tile,
+          }} and goes bankrupt`
+        );
+
+        return;
+      }
     }
 
     players[owner].money += price;
@@ -98,7 +187,7 @@ async function turn(players: Player[], turn_order: number) {
         }} paid €${price} ${{
           type: "player",
           id: owner,
-        }} €${price} for landing on ${{
+        }} for landing on ${{
           type: "tile",
           id: player.tile,
         }}`
@@ -120,6 +209,58 @@ async function turn(players: Player[], turn_order: number) {
       );
     }
   }
+}
+
+async function payOffMortgages(players: Player[], turn_order: number) {
+  const player = players[turn_order];
+
+  for (const property of player.mortgaged_properties) {
+    const price = getPrice(roads.get(property)!);
+    if (player.money >= price) {
+      player.mortgaged_properties.delete(property);
+      player.money -= price;
+
+      addTransaction(
+        formatTransactionLogEntry`${{
+          type: "player",
+          id: turn_order,
+        }} paid ${price} to pay off their mortgage on ${{
+          type: "tile",
+          id: property,
+        }}`
+      );
+
+      return;
+    }
+  }
+}
+
+async function turn(players: Player[], turn_order: number) {
+  const player = players[turn_order];
+  if (player.bankrupt) {
+    return;
+  }
+  const roll = Math.floor(Math.random() + Math.random() * 8 + 2);
+
+  for (let i = 0; i < roll; i++) {
+    player.tile += 1;
+    if (player.tile >= 9 * 4) {
+      player.tile -= 9 * 4;
+      player.money += 200;
+
+      addTransaction(
+        formatTransactionLogEntry`${{
+          type: "player",
+          id: turn_order,
+        }} passed "Go" and earned €200`
+      );
+    }
+    updatePlayers(players);
+    await sleep(250);
+  }
+
+  await onLandOnSpace(players, turn_order);
+  await payOffMortgages(players, turn_order);
 
   if (player.money < 0) {
     player.bankrupt = true;
@@ -145,11 +286,34 @@ function getOwner(players: Player[], tile: number): number | undefined {
   return owner >= 0 ? owner : undefined;
 }
 
+function getBestPropertyToMortgage(player: Player): number | undefined {
+  const propertiesByRoad = [...player.owned_properties]
+    .filter((i) => !player.mortgaged_properties.has(i))
+    .map((i) => ({ tile: i, road: roads.get(i)! }))
+    .sort((a, b) => a.road - b.road);
+
+  let grouped = propertiesByRoad.reduce(
+    (a: { tile: number; road: number }[][], b) => {
+      if (a.length == 0 || a[0][0].road != b.road) {
+        a.push([]);
+      }
+      a[a.length - 1].push(b);
+      return a;
+    },
+    []
+  );
+  grouped.sort((a, b) => a.length - b.length);
+  return grouped[0]?.[0]?.tile;
+}
+
 function getGoodTrades(players: Player[]): Trade[][] {
   let trades = [];
   for (let turn_order = 0; turn_order < players.length; turn_order++) {
     let good_trades: Trade[] = [];
     for (const tile of players[turn_order].owned_properties) {
+      if (players[turn_order].mortgaged_properties.has(tile)) {
+        continue;
+      }
       let road = roads.get(tile)!;
       let tiles = getTilesForRoad(road);
       let owners = tiles.map((i) => getOwner(players, i));
@@ -158,7 +322,10 @@ function getGoodTrades(players: Player[]): Trade[][] {
         continue;
       }
       let first_other_tile = tiles.find(
-        (_, j) => owners[j] != undefined && owners[j] != turn_order
+        (_, j) =>
+          owners[j] != undefined &&
+          owners[j] != turn_order &&
+          !players[owners[j]!].mortgaged_properties.has(j)
       );
       if (first_other_tile === undefined) {
         continue;
@@ -218,16 +385,38 @@ function trade(turn_order: number, players: Player[]): boolean {
   return false;
 }
 
-export async function startGame() {
-  const players = getDefaultPlayers();
+export function startGame(): () => Promise<void> {
+  let running = true;
 
-  updatePlayers(players);
-  let activePlayer = 0;
-  for (;;) {
-    await turn(players, activePlayer);
-    activePlayer += 1;
-    activePlayer %= 4;
+  const players: Player[] = localStorage.getItem("players")
+    ? (deserialize(localStorage.getItem("players")!) as Player[])
+    : getDefaultPlayers();
 
-    await sleep(1000);
-  }
+  players.forEach((player, i) => {
+    for (let [tile, count] of player.houses?.entries() ?? []) {
+      for (let i = 0; i < count; i++) {
+        addHouse(tile, i);
+      }
+    }
+  });
+
+  let promise = (async function () {
+    updatePlayers(players);
+    let activePlayer = 0;
+    for (; running; ) {
+      await turn(players, activePlayer);
+      activePlayer += 1;
+      activePlayer %= 4;
+
+      await sleep(1000);
+
+      localStorage.setItem("players", serialize(players));
+    }
+  })();
+
+  return async () => {
+    console.log("Stopped");
+    running = false;
+    await promise;
+  };
 }
