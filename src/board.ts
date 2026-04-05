@@ -1,4 +1,5 @@
 import type { Player, Trade } from "./game";
+import { buildGraph, updateGraph } from "./graph";
 
 function getCoordinates(index: number): {
   x: number;
@@ -155,6 +156,8 @@ export function addHouse(tile: number, player: number) {
   housesDiv.appendChild(house);
 }
 
+let graphElement: HTMLDivElement;
+
 export function clearAllHouses(tile: number) {
   const housesDiv = tilesMap.get(tile)!.getElementsByClassName("houses")[0];
   housesDiv.replaceChildren();
@@ -180,7 +183,14 @@ function createMoneyIndicator(): HTMLDivElement {
     root.appendChild(playerElem);
     playerElems.push(playerElem);
   }
+
+  graphElement = buildGraph();
+  root.appendChild(graphElement);
   return root;
+}
+
+export function updateGraphData(data: [number[][], number[][]]) {
+  updateGraph(graphElement, data);
 }
 
 let playerTokens: HTMLDivElement[] = [];
@@ -209,8 +219,9 @@ export function updatePlayers(players: Player[]) {
     let properties = playerElems[i].childNodes[1] as HTMLDivElement;
 
     properties.replaceChildren(
-      ...Array.from(players[i].owned_properties).map(
-        (property: number): HTMLDivElement => {
+      ...Array.from(players[i].owned_properties)
+        .sort((i, j) => roads.get(i)! - roads.get(j)!)
+        .map((property: number): HTMLDivElement => {
           const div = document.createElement("div");
           div.classList.add("property");
           div.textContent = `${property}`;
@@ -221,8 +232,7 @@ export function updatePlayers(players: Player[]) {
           }
 
           return div;
-        }
-      )
+        })
     );
   }
 }

@@ -4,6 +4,7 @@ import {
   clearAllHouses,
   getPrice,
   roads,
+  updateGraphData,
   updatePlayers,
 } from "./board";
 import { formatTransactionLogEntry } from "./format_message";
@@ -18,9 +19,11 @@ export type Player = {
   houses: Map<number, number>;
 };
 
+const startingMoney = 1600;
+
 function getDefaultPlayers(): Player[] {
   return [0, 1, 2, 3].map((_) => ({
-    money: 1600,
+    money: startingMoney,
     tile: 0,
     owned_properties: new Set(),
     bankrupt: false,
@@ -346,6 +349,8 @@ function trade(turn_order: number, players: Player[]): boolean {
   let trades = getGoodTrades(players);
 
   let trades_for_player = trades[turn_order];
+
+  let potentialTrades: [Trade, Trade][] = [];
   for (const trade of trades_for_player) {
     let owner = getOwner(players, trade.trade_target)!;
     for (const trade2 of trades[owner]) {
@@ -354,33 +359,44 @@ function trade(turn_order: number, players: Player[]): boolean {
         getOwner(players, trade2.trade_target) == turn_order &&
         trade.road != trade2.road
       ) {
-        players[trade.player].owned_properties.add(trade.trade_target);
-        players[trade2.player].owned_properties.delete(trade.trade_target);
-
-        players[trade2.player].owned_properties.add(trade2.trade_target);
-        players[trade.player].owned_properties.delete(trade2.trade_target);
-
-        addTransaction(
-          formatTransactionLogEntry`${{
-            type: "player",
-            id: turn_order,
-          }} traded ${{
-            type: "tile",
-            id: trade2.trade_target,
-          }} for ${{
-            type: "player",
-            id: trade2.player,
-          }}'s ${{
-            type: "tile",
-            id: trade.trade_target,
-          }}`
-        );
-        updatePlayers(players);
-
-        //throw new Error("Stop");
-        return true;
+        potentialTrades.push([trade, trade2]);
       }
     }
+  }
+
+  function getValue(trade_pair: [Trade, Trade]): number {
+    const priority_bonus = trade_pair[0].priority == "finish" ? -100 : 0;
+    const value = trade_pair[0].road - trade_pair[1].road;
+    return priority_bonus + value;
+  }
+
+  potentialTrades.sort((a, b) => getValue(a) - getValue(b));
+
+  if (potentialTrades.length >= 1) {
+    const [trade, trade2] = potentialTrades[0];
+    players[trade.player].owned_properties.add(trade.trade_target);
+    players[trade2.player].owned_properties.delete(trade.trade_target);
+
+    players[trade2.player].owned_properties.add(trade2.trade_target);
+    players[trade.player].owned_properties.delete(trade2.trade_target);
+
+    addTransaction(
+      formatTransactionLogEntry`${{
+        type: "player",
+        id: turn_order,
+      }} traded ${{
+        type: "tile",
+        id: trade2.trade_target,
+      }} for ${{
+        type: "player",
+        id: trade2.player,
+      }}'s ${{
+        type: "tile",
+        id: trade.trade_target,
+      }}`
+    );
+    updatePlayers(players);
+    return true;
   }
   return false;
 }
@@ -391,6 +407,17 @@ export function startGame(): () => Promise<void> {
   const players: Player[] = localStorage.getItem("players")
     ? (deserialize(localStorage.getItem("players")!) as Player[])
     : getDefaultPlayers();
+  let wealth_history: [number[][], number[][]] = localStorage.getItem(
+    "wealth_history"
+  )
+    ? (deserialize(localStorage.getItem("wealth_history")!) as [
+        number[][],
+        number[][]
+      ])
+    : [
+        [[startingMoney, startingMoney, startingMoney, startingMoney]],
+        [[startingMoney, startingMoney, startingMoney, startingMoney]],
+      ];
 
   players.forEach((player, i) => {
     for (let [tile, count] of player.houses?.entries() ?? []) {
@@ -401,6 +428,9 @@ export function startGame(): () => Promise<void> {
   });
 
   let promise = (async function () {
+    await sleep(5);
+    updateGraphData(wealth_history);
+
     updatePlayers(players);
     let activePlayer = 0;
     for (; running; ) {
@@ -410,7 +440,27 @@ export function startGame(): () => Promise<void> {
 
       await sleep(1000);
 
-      localStorage.setItem("players", serialize(players));
+      if (activePlayer == 0) {
+        wealth_history[0].push(players.map((i) => i.money));
+        wealth_history[1].push(
+          players.map(
+            (i) =>
+              i.money +
+              [...i.owned_properties]
+                .map((property) =>
+                  i.mortgaged_properties.has(property)
+                    ? 0
+                    : getPrice(roads.get(property)!) *
+                      (1 + (i.houses.get(property) ?? 0))
+                )
+                .reduce((a, b) => a + b, 0)
+          )
+        );
+
+        updateGraphData(wealth_history);
+        localStorage.setItem("wealth_history", serialize(wealth_history));
+        localStorage.setItem("players", serialize(players));
+      }
     }
   })();
 
