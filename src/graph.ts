@@ -2,7 +2,7 @@ import { playerColors } from "./board";
 
 // Configuration
 const MARGIN = { top: 20, right: 30, bottom: 40, left: 50 };
-const MAX_VAL = 3000;
+const MAX_VAL = 4000;
 
 let chartGroup;
 let xAxisGroup: SVGGElement;
@@ -108,12 +108,12 @@ function updateAxes(numTurns: number, w: number, h: number) {
     const val = (MAX_VAL / yTicks) * i;
     const y = h - (val / MAX_VAL) * h;
 
-    createTick(yAxisGroup, -10, y, 0, y, val.toString(), "end");
+    createTick(yAxisGroup, -10, y, 0, y, val.toString(), "start", "middle");
   }
 
   // X Axis (Turns)
   const xTickInterval = Math.max(1, Math.ceil(numTurns / 5));
-  for (let t = 0; t < numTurns; t += xTickInterval) {
+  for (let t = xTickInterval; t < numTurns; t += xTickInterval) {
     const x = (t / Math.max(1, numTurns - 1)) * w;
     createTick(xAxisGroup, x, h, x, h + 10, `Turn ${t + 1}`, "middle");
   }
@@ -126,7 +126,21 @@ function createTick(
   x2: number,
   y2: number,
   label: string,
-  anchor: "start" | "end" | "middle"
+  anchor: "start" | "end" | "middle",
+  dominant_baseline:
+    | "auto"
+    | "use-script"
+    | "no-change"
+    | "reset-size"
+    | "ideographic"
+    | "alphabetic"
+    | "hanging"
+    | "mathematical"
+    | "central"
+    | "middle"
+    | "text-after-edge"
+    | "text-before-edge"
+    | "inherit" = "auto"
 ) {
   const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
   line.setAttribute("x1", `${x1}`);
@@ -137,8 +151,9 @@ function createTick(
 
   const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
   text.setAttribute("x", `${x2}`);
-  text.setAttribute("y", `${y2 + (anchor === "end" ? 4 : 15)}`);
+  text.setAttribute("y", `${y2 + (anchor === "middle" ? 10 : 0)}`);
   text.setAttribute("text-anchor", anchor);
+  text.setAttribute("dominant-baseline", dominant_baseline);
   text.setAttribute("fill", "#999");
   text.style.fontSize = "10px";
   text.style.fontFamily = "sans-serif";

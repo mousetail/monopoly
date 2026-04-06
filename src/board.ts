@@ -1,46 +1,61 @@
 import type { Player, Trade } from "./game";
 import { buildGraph, updateGraph } from "./graph";
 
+export const BOARD_SIZE = 11;
+
 function getCoordinates(index: number): {
   x: number;
   y: number;
   direction: number;
 } {
-  if (index < 10) {
-    return { x: 9 - index, y: 9, direction: 0 };
-  } else if (index <= 18) {
-    return { x: 0, y: 9 - (index - 9), direction: 1 };
-  } else if (index <= 27) {
-    return { x: index - 18, y: 0, direction: 2 };
+  if (index < BOARD_SIZE) {
+    return { x: BOARD_SIZE - 1 - index, y: BOARD_SIZE - 1, direction: 0 };
+  } else if (index <= BOARD_SIZE * 2 - 2) {
+    return { x: 0, y: BOARD_SIZE - 1 - (index - BOARD_SIZE + 1), direction: 1 };
+  } else if (index <= BOARD_SIZE * 3 - 3) {
+    return { x: index - BOARD_SIZE * 2 + 2, y: 0, direction: 2 };
   } else {
-    return { x: 9, y: index - 27, direction: 3 };
+    return { x: BOARD_SIZE - 1, y: index - BOARD_SIZE * 3 + 3, direction: 3 };
   }
 }
 
 export const roads = new Map<number, number>([
+  // 0
   [1, 0],
   [3, 0],
-  [5, 1],
-  [7, 1],
+  [4, 0],
+  // 1
+  [6, 1],
   [8, 1],
-  [10, 2],
+  [9, 1],
+  // 2
   [11, 2],
-  [13, 2],
-  [15, 3],
-  [17, 3],
-  [19, 4],
-  [20, 4],
-  [24, 5],
+  [12, 2],
+  [14, 2],
+  // 3
+  [16, 3],
+  [18, 3],
+  [19, 3],
+  //
+  [21, 4],
+  [22, 4],
+  //
   [26, 5],
-  [28, 6],
-  [29, 6],
+  [28, 5],
+  [29, 5],
+  //
   [31, 6],
-  [33, 7],
-  [35, 7],
-  [4, 8],
-  [14, 8],
-  [23, 8],
-  [32, 8],
+  [32, 6],
+  [34, 6],
+  //
+  [36, 7],
+  [38, 7],
+  [39, 7],
+  //
+  [5, 8],
+  [15, 8],
+  [25, 8],
+  [35, 8],
 ]);
 
 export const colors = [
@@ -90,7 +105,7 @@ export function setupBoard(container: HTMLDivElement) {
   const grid = document.createElement("div");
   grid.classList.add("grid");
 
-  for (let tile_index = 0; tile_index < 9 * 4; tile_index++) {
+  for (let tile_index = 0; tile_index < (BOARD_SIZE - 1) * 4; tile_index++) {
     const coordinates = getCoordinates(tile_index);
 
     const tile = document.createElement("div");

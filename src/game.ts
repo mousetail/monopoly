@@ -1,4 +1,5 @@
 import {
+  BOARD_SIZE,
   addHouse,
   addTransaction,
   clearAllHouses,
@@ -39,7 +40,7 @@ function sleep(duration_millis: number): Promise<void> {
 }
 
 function getTilesForRoad(road: number): number[] {
-  return new Array(9 * 4)
+  return new Array(BOARD_SIZE * 4)
     .fill(0)
     .map((_, tile) => tile)
     .filter((tile) => roads.get(tile) == road);
@@ -69,7 +70,7 @@ async function onLandOnSpace(players: Player[], turn_order: number) {
         }} lost €${price} from a ${player.tile == 2 ? "tax" : "chance"} space`
       );
     } else if (Math.random() < 0.45) {
-      const targetTile = Math.floor(Math.random() ** 4 * 4) * 9;
+      const targetTile = Math.floor(Math.random() ** 4 * 4) * (BOARD_SIZE - 1);
 
       if (targetTile == player.tile) {
         return;
@@ -247,8 +248,8 @@ async function turn(players: Player[], turn_order: number) {
 
   for (let i = 0; i < roll; i++) {
     player.tile += 1;
-    if (player.tile >= 9 * 4) {
-      player.tile -= 9 * 4;
+    if (player.tile >= (BOARD_SIZE - 1) * 4) {
+      player.tile -= (BOARD_SIZE - 1) * 4;
       player.money += 200;
 
       addTransaction(
