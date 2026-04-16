@@ -5,6 +5,7 @@ import {
   clearAllHouses,
   getPrice,
   roads,
+  updateDice,
   updateGraphData,
   updatePlayers,
 } from "./board";
@@ -137,7 +138,7 @@ async function onLandOnSpace(players: Player[], turn_order: number) {
     while (player.money < price) {
       const property_to_mortgage = getBestPropertyToMortgage(player);
       if (property_to_mortgage !== undefined) {
-        const mortgage_price = getPrice(roads.get(property_to_mortgage)!);
+        const mortgage_price = mortgageValue(player, property_to_mortgage);
 
         addTransaction(
           formatTransactionLogEntry`${{
@@ -215,11 +216,17 @@ async function onLandOnSpace(players: Player[], turn_order: number) {
   }
 }
 
+function mortgageValue(player: Player, tile: number): number {
+  const basePrice = getPrice(roads.get(tile)!);
+  const multiplier = 1 + (player.houses.get(tile) ?? 0);
+  return basePrice * multiplier;
+}
+
 async function payOffMortgages(players: Player[], turn_order: number) {
   const player = players[turn_order];
 
   for (const property of player.mortgaged_properties) {
-    const price = getPrice(roads.get(property)!);
+    const price = mortgageValue(player, property);
     if (player.money >= price) {
       player.mortgaged_properties.delete(property);
       player.money -= price;
@@ -244,7 +251,10 @@ async function turn(players: Player[], turn_order: number) {
   if (player.bankrupt) {
     return;
   }
-  const roll = Math.floor(Math.random() + Math.random() * 8 + 2);
+  let dice1 = Math.floor(Math.random() * 6 + 1);
+  let dice2 = Math.floor(Math.random() * 6 + 1);
+  let roll = dice1 + dice2;
+  updateDice(dice1, dice2);
 
   for (let i = 0; i < roll; i++) {
     player.tile += 1;

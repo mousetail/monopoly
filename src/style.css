@@ -107,3 +107,7 @@
     left: 0;
   }
 }
+
+.dice-container {
+  grid-column-end: span 2;
+}

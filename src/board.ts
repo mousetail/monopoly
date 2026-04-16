@@ -1,4 +1,5 @@
-import type { Player, Trade } from "./game";
+import { createDiceFace } from "./dice";
+import type { Player } from "./game";
 import { buildGraph, updateGraph } from "./graph";
 
 export const BOARD_SIZE = 11;
@@ -98,6 +99,7 @@ export function getPrice(road: number): number {
 let transactionLog: HTMLDivElement;
 
 let tilesMap: Map<number, HTMLDivElement> = new Map();
+let diceDiv: HTMLDivElement;
 
 export function setupBoard(container: HTMLDivElement) {
   playerElems = [];
@@ -155,6 +157,10 @@ export function setupBoard(container: HTMLDivElement) {
   transactionLog = document.createElement("div");
   transactionLog.classList.add("transaction-log");
   grid.appendChild(transactionLog);
+
+  diceDiv = document.createElement("div");
+  diceDiv.classList.add("dice-container");
+  grid.appendChild(diceDiv);
 
   container.appendChild(grid);
 
@@ -255,4 +261,8 @@ export function updatePlayers(players: Player[]) {
 export function addTransaction(transaction: HTMLDivElement) {
   transactionLog.appendChild(transaction);
   transactionLog.scrollTop = transactionLog.scrollHeight;
+}
+
+export function updateDice(dice1: number, dice2: number) {
+  diceDiv.replaceChildren(createDiceFace(dice1), createDiceFace(dice2));
 }
